@@ -1,0 +1,145 @@
+@model ActivityTracker.Models.DayViewModel
+@{
+    var today = DateOnly.FromDateTime(DateTime.Today);
+    var dateStr = Model.Date.ToString("yyyy-MM-dd");
+    var cats = ViewBag.Cats as string ?? "all";
+    var calDots = ViewBag.CalendarDots as Dictionary<int, List<string>> ?? new Dictionary<int, List<string>>();
+    var showForm = TempData["ShowForm"] != null;
+    ViewData["SelectedDate"] = dateStr;
+    ViewData["CurrentView"] = "Day";
+}
+
+@section Sidebar {
+    <div class="sidebar">
+        <div>
+            <div class="cal-header">
+                <button class="cal-nav" onclick="calNav(-1)" type="button">&#8249;</button>
+                <h2 id="cal-month-label"></h2>
+                <button class="cal-nav" onclick="calNav(1)" type="button">&#8250;</button>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+        </div>
+        <div>
+            <div class="section-label">Categories</div>
+            <div class="cat-filter">
+                @foreach (var cat in Enum.GetValues<Category>())
+                {
+                    var isActive = Model.ActiveCategories.Contains(cat);
+                    <label>
+                        <input type="checkbox" data-cat="@cat" @(isActive ? "checked" : "") onchange="updateCats('day')" />
+                        <span class="cat-dot dot-@cat"></span>
+                        @cat
+                    </label>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<div class="top-bar">
+    <h1>@Model.Date.ToString("dddd, d MMMM yyyy")</h1>
+    <div class="view-tabs">
+        <a class="vtab active" href="@Url.Action("Index", new { date=dateStr, cats })">Day</a>
+        <a class="vtab" href="@Url.Action("Week", new { date=dateStr, cats })">Week</a>
+        <a class="vtab" href="@Url.Action("Month", new { year=Model.Date.Year, month=Model.Date.Month, cats })">Month</a>
+    </div>
+</div>
+
+<div class="content">
+    <button class="add-btn" id="add-btn" onclick="showForm()">
+        <span style="font-size:18px;line-height:1">+</span> Add entry for this day
+    </button>
+
+    <div id="form-container" style="display:none">
+        @{
+            var formVm = new EntryFormViewModel { Date = dateStr };
+            ViewData["ReturnView"] = "Day";
+        }
+        @await Html.PartialAsync("_EntryForm", formVm)
+    </div>
+
+    @if (!Model.Entries.Any())
+    {
+        <div class="empty-state">
+            <div style="font-size:28px">📋</div>
+            <div>No entries yet for this day</div>
+            <div style="font-size:12px">Click "+ Add entry" to get started</div>
+        </div>
+    }
+    else
+    {
+        @foreach (var entry in Model.Entries)
+        {
+            <div class="entry-card">
+                <div class="entry-header">
+                    <span class="cat-badge cat-@entry.Category">@entry.Category</span>
+                    @if (entry.Productivity.HasValue)
+                    {
+                        <span class="prod-badge prod-@entry.Productivity">@entry.Productivity</span>
+                    }
+                    <span class="entry-meta" style="margin-left:auto">
+                        @entry.CreatedAt.ToLocalTime().ToString("HH:mm")
+                    </span>
+                    <form asp-action="DeleteEntry" method="post" style="display:inline"
+                          onsubmit="return confirm('Delete this entry?')">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@entry.Id" />
+                        <input type="hidden" name="returnView" value="Day" />
+                        <input type="hidden" name="cats" value="@cats" />
+                        <button type="submit" class="btn-icon-delete" title="Delete">&#10005;</button>
+                    </form>
+                </div>
+                @if (entry.ReasonLabels.Any())
+                {
+                    <div class="entry-reasons">
+                        @foreach (var r in entry.ReasonLabels)
+                        {
+                            <span class="reason-chip">@r</span>
+                        }
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(entry.Note))
+                {
+                    <div class="entry-note">@entry.Note</div>
+                }
+                @if (entry.LinkList.Any())
+                {
+                    <div class="entry-links">
+                        @foreach (var link in entry.LinkList)
+                        {
+                            <a href="@link" target="_blank">@link</a>
+                        }
+                    </div>
+                }
+                @if (entry.ImageList.Any())
+                {
+                    <div class="img-thumbs">
+                        @foreach (var img in entry.ImageList)
+                        {
+                            <img src="@img" class="img-thumb" alt="entry image" onerror="this.style.display='none'" />
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@section Scripts {
+<script>
+    var CAL_DOTS = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(calDots));
+    var SELECTED_DATE = '@dateStr';
+    var CURRENT_VIEW = 'day';
+    var CATS = '@cats';
+    initCalendar(CAL_DOTS, SELECTED_DATE);
+
+    function showForm() {
+        document.getElementById('add-btn').style.display = 'none';
+        document.getElementById('form-container').style.display = 'block';
+    }
+    function hideForm() {
+        document.getElementById('add-btn').style.display = '';
+        document.getElementById('form-container').style.display = 'none';
+    }
+</script>
+}

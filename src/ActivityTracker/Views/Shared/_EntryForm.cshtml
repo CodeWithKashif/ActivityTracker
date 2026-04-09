@@ -1,0 +1,125 @@
+@model ActivityTracker.Models.EntryFormViewModel
+@{
+    var returnView = ViewData["ReturnView"] as string ?? "Day";
+    var cats = ViewBag.Cats as string ?? "all";
+}
+<div class="form-card" id="entry-form">
+    <form asp-action="SaveEntry" method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="Id" />
+        <input type="hidden" asp-for="Date" />
+        <input type="hidden" name="returnView" value="@returnView" />
+        <input type="hidden" name="cats" value="@cats" />
+
+        <div class="form-grid-2">
+            <div class="form-row" style="margin:0">
+                <label class="form-label">Category</label>
+                <select asp-for="Category" class="form-control">
+                    @foreach (var cat in Enum.GetValues<Category>())
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                </select>
+            </div>
+            <div class="form-row" style="margin:0">
+                <label class="form-label">Productivity</label>
+                <div class="prod-picker">
+                    @foreach (var p in Enum.GetValues<Productivity>())
+                    {
+                        <button type="button"
+                                class="prod-pick-btn pp-@p @(Model.Productivity == p ? "selected" : "")"
+                                onclick="setProd('@p', this)">@p</button>
+                    }
+                </div>
+                <input type="hidden" asp-for="Productivity" id="prod-hidden" />
+            </div>
+        </div>
+
+        <div class="form-row">
+            <label class="form-label">Reasons</label>
+            <div class="reason-checks">
+                <div class="reason-check">
+                    <label><input type="checkbox" asp-for="ReasonUnwell" /> Unwell</label>
+                </div>
+                <div class="reason-check">
+                    <label><input type="checkbox" asp-for="ReasonHospital" /> Hospital visit</label>
+                </div>
+                <div class="reason-check">
+                    <label><input type="checkbox" asp-for="ReasonHousehold" /> Household work</label>
+                </div>
+                <div class="reason-check">
+                    <label><input type="checkbox" asp-for="ReasonGuests" /> Guests</label>
+                </div>
+                <div class="reason-check">
+                    <label>
+                        <input type="checkbox" asp-for="ReasonOther" id="cb-other-reason"
+                               onchange="toggleOtherReason(this)" />
+                        Other reason
+                    </label>
+                </div>
+            </div>
+            <div class="other-reason-box @(Model.ReasonOther ? "visible" : "")" id="other-reason-box">
+                <input type="text" asp-for="ReasonOtherText" class="form-control"
+                       placeholder="Describe the other reason..." style="margin-top:0" />
+            </div>
+        </div>
+
+        <div class="form-row">
+            <label class="form-label">Note</label>
+            <textarea asp-for="Note" class="form-control"
+                      placeholder="What happened? Progress, observations, issues..."></textarea>
+        </div>
+
+        <div class="form-row">
+            <label class="form-label">Links</label>
+            <div class="link-rows" id="link-rows">
+                @if (Model.Links != null)
+                {
+                    @foreach (var link in Model.Links.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        <div class="link-row">
+                            <input type="text" name="linkItems" value="@link" class="form-control" placeholder="https://" />
+                            <button type="button" class="btn-small" onclick="this.parentElement.remove()">&#10005;</button>
+                        </div>
+                    }
+                }
+            </div>
+            <button type="button" class="btn-small" onclick="addLinkRow()">+ Add link</button>
+            <input type="hidden" asp-for="Links" id="links-hidden" />
+        </div>
+
+        <div class="form-row">
+            <label class="form-label">Image URLs</label>
+            <div class="link-rows" id="img-rows">
+                @if (Model.ImageUrls != null)
+                {
+                    @foreach (var img in Model.ImageUrls.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        <div class="link-row">
+                            <input type="text" name="imgItems" value="@img" class="form-control" placeholder="https://..." />
+                            <button type="button" class="btn-small" onclick="this.parentElement.remove()">&#10005;</button>
+                        </div>
+                    }
+                }
+            </div>
+            <button type="button" class="btn-small" onclick="addImgRow()">+ Add image URL</button>
+            <input type="hidden" asp-for="ImageUrls" id="imgs-hidden" />
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn-save" onclick="packLinks()">Save entry</button>
+            <button type="button" class="btn-cancel" onclick="hideForm()">Cancel</button>
+            @if (Model.Id.HasValue)
+            {
+                <form asp-action="DeleteEntry" method="post" style="margin-left:auto"
+                      onsubmit="return confirm('Delete this entry?')">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <input type="hidden" name="returnView" value="@returnView" />
+                    <input type="hidden" name="cats" value="@cats" />
+                    <button type="submit" class="btn-delete">Delete</button>
+                </form>
+            }
+        </div>
+    </form>
+</div>

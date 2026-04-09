@@ -1,0 +1,193 @@
+@model ActivityTracker.Models.WeekViewModel
+@{
+    var today = DateOnly.FromDateTime(DateTime.Today);
+    var cats = ViewBag.Cats as string ?? "all";
+    var anchorDate = Model.WeekStart.ToString("yyyy-MM-dd");
+    var ps = Model.ProductivitySummary;
+    var rs = Model.ReasonSummary;
+    int psMax = Math.Max(1, ps.Total);
+    int rsMax = Math.Max(1, rs.Total);
+}
+
+@section Sidebar {
+    <div class="sidebar">
+        <div>
+            <div class="cal-header">
+                <button class="cal-nav" onclick="calNav(-1)" type="button">&#8249;</button>
+                <h2 id="cal-month-label"></h2>
+                <button class="cal-nav" onclick="calNav(1)" type="button">&#8250;</button>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+        </div>
+        <div>
+            <div class="section-label">Categories</div>
+            <div class="cat-filter">
+                @foreach (var cat in Enum.GetValues<Category>())
+                {
+                    var isActive = Model.ActiveCategories.Contains(cat);
+                    <label>
+                        <input type="checkbox" data-cat="@cat" @(isActive ? "checked" : "") onchange="updateCats('week')" />
+                        <span class="cat-dot dot-@cat"></span>
+                        @cat
+                    </label>
+                }
+            </div>
+        </div>
+
+        @if (ps.Total > 0)
+        {
+            <div>
+                <div class="section-label">Productivity</div>
+                <div class="summary-block">
+                    @foreach (var (label, count, cls) in new[] {
+                        ("Poor", ps.Poor, "prod-dot-Poor"),
+                        ("Fair", ps.Fair, "prod-dot-Fair"),
+                        ("Good", ps.Good, "prod-dot-Good")
+                    })
+                    {
+                        <div class="prod-bar-row">
+                            <span class="prod-bar-label">@label</span>
+                            <div class="prod-bar-track">
+                                <div class="prod-bar-fill @cls"
+                                     style="width:@((count * 100 / psMax))%"></div>
+                            </div>
+                            <span class="prod-bar-count">@count</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (rs.Total > 0)
+        {
+            <div>
+                <div class="section-label">Reasons</div>
+                <div class="summary-block">
+                    @foreach (var (label, count) in new[] {
+                        ("Unwell", rs.Unwell),
+                        ("Hospital", rs.Hospital),
+                        ("Household", rs.Household),
+                        ("Guests", rs.Guests),
+                        ("Other", rs.OtherReason)
+                    })
+                    {
+                        if (count > 0)
+                        {
+                            <div class="reason-bar-row">
+                                <span class="reason-bar-label">@label</span>
+                                <div class="reason-bar-track">
+                                    <div class="reason-bar-fill" style="width:@((count * 100 / rsMax))%"></div>
+                                </div>
+                                <span class="reason-bar-count">@count</span>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<div class="top-bar">
+    <div style="display:flex;align-items:center;gap:10px">
+        <a href="@Url.Action("Week", new { date = Model.WeekStart.AddDays(-7).ToString("yyyy-MM-dd"), cats })"
+           class="cal-nav" style="text-decoration:none">&#8249;</a>
+        <h1>@Model.WeekStart.ToString("d MMM") – @Model.WeekEnd.ToString("d MMM yyyy")</h1>
+        <a href="@Url.Action("Week", new { date = Model.WeekStart.AddDays(7).ToString("yyyy-MM-dd"), cats })"
+           class="cal-nav" style="text-decoration:none">&#8250;</a>
+    </div>
+    <div class="view-tabs">
+        <a class="vtab" href="@Url.Action("Index", new { date = today.ToString("yyyy-MM-dd"), cats })">Day</a>
+        <a class="vtab active" href="@Url.Action("Week", new { date = anchorDate, cats })">Week</a>
+        <a class="vtab" href="@Url.Action("Month", new { year = today.Year, month = today.Month, cats })">Month</a>
+    </div>
+</div>
+
+<div class="content">
+
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-num">@Model.Days.Sum(d => d.Entries.Count)</div>
+            <div class="stat-lbl">Total entries</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-num">@Model.Days.Count(d => d.Entries.Any())</div>
+            <div class="stat-lbl">Active days</div>
+        </div>
+        @if (ps.Total > 0)
+        {
+            <div class="stat-card">
+                <div class="stat-num" style="font-size:15px;color:@(ps.Good >= ps.Poor ? "#27500A" : "#A32D2D")">
+                    @(ps.Good > ps.Fair && ps.Good > ps.Poor ? "Good" :
+                      ps.Fair > ps.Poor ? "Fair" : "Poor")
+                </div>
+                <div class="stat-lbl">Typical session</div>
+            </div>
+        }
+        @if (rs.Total > 0)
+        {
+            <div class="stat-card">
+                <div class="stat-num" style="color:#633806">@rs.Total</div>
+                <div class="stat-lbl">Reason entries</div>
+            </div>
+        }
+    </div>
+
+    <div class="week-grid">
+        @foreach (var day in Model.Days)
+        {
+            var isToday = day.Date == today;
+            var dayDateStr = day.Date.ToString("yyyy-MM-dd");
+            <div class="week-col">
+                <a href="@Url.Action("Index", new { date = dayDateStr, cats })"
+                   class="week-col-header @(isToday ? "today-col" : "")"
+                   style="display:block;text-decoration:none">
+                    @day.Date.ToString("ddd")<br />
+                    <span style="font-size:13px;font-weight:600">@day.Date.Day</span>
+                    <br /><span style="font-size:10px;opacity:.7">@day.Entries.Count entr@(day.Entries.Count != 1 ? "ies" : "y")</span>
+                </a>
+                @if (!day.Entries.Any())
+                {
+                    <div class="week-empty">—</div>
+                }
+                else
+                {
+                    @foreach (var entry in day.Entries)
+                    {
+                        <div class="week-entry">
+                            <div style="display:flex;align-items:center;gap:4px;margin-bottom:2px">
+                                <span class="cat-badge cat-@entry.Category" style="font-size:10px;padding:1px 5px">@entry.Category</span>
+                                @if (entry.Productivity.HasValue)
+                                {
+                                    <span style="width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0"
+                                          class="prod-dot-@entry.Productivity" title="@entry.Productivity"></span>
+                                }
+                            </div>
+                            @if (entry.ReasonLabels.Any())
+                            {
+                                <div style="color:#854F0B;font-size:10px;margin-bottom:1px">
+                                    @string.Join(", ", entry.ReasonLabels)
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(entry.Note))
+                            {
+                                <div style="color:#5f5e5a;font-size:11px">
+                                    @(entry.Note.Length > 60 ? entry.Note[..60] + "…" : entry.Note)
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    var SELECTED_DATE = '@anchorDate';
+    var CURRENT_VIEW = 'week';
+    var CATS = '@cats';
+    initCalendar({}, SELECTED_DATE);
+</script>
+}

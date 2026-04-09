@@ -1,0 +1,192 @@
+@model ActivityTracker.Models.MonthViewModel
+@{
+    var today = DateOnly.FromDateTime(DateTime.Today);
+    var cats = ViewBag.Cats as string ?? "all";
+    var ps = Model.ProductivitySummary;
+    var rs = Model.ReasonSummary;
+    int psMax = Math.Max(1, ps.Total);
+    int rsMax = Math.Max(1, rs.Total);
+
+    var firstOfMonth = new DateOnly(Model.Year, Model.Month, 1);
+    var firstDayOfWeek = (int)new DateTime(Model.Year, Model.Month, 1).DayOfWeek;
+    var prevMonth = firstOfMonth.AddMonths(-1);
+    var nextMonth = firstOfMonth.AddMonths(1);
+    var prevMonthDays = DateTime.DaysInMonth(prevMonth.Year, prevMonth.Month);
+
+    // Build calendar cells: pad with prev/next month days
+    var cells = new List<(DateOnly date, bool otherMonth)>();
+    for (int i = firstDayOfWeek - 1; i >= 0; i--)
+        cells.Add((new DateOnly(prevMonth.Year, prevMonth.Month, prevMonthDays - i), true));
+    foreach (var d in Model.Days)
+        cells.Add((d.Date, false));
+    int nextDay = 1;
+    while (cells.Count % 7 != 0)
+        cells.Add((new DateOnly(nextMonth.Year, nextMonth.Month, nextDay++), true));
+
+    // Build lookup for entries by date
+    var entryLookup = Model.Days.ToDictionary(d => d.Date, d => d.Entries);
+}
+
+@section Sidebar {
+    <div class="sidebar">
+        <div>
+            <div class="cal-header">
+                <button class="cal-nav" onclick="calNav(-1)" type="button">&#8249;</button>
+                <h2 id="cal-month-label"></h2>
+                <button class="cal-nav" onclick="calNav(1)" type="button">&#8250;</button>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+        </div>
+        <div>
+            <div class="section-label">Categories</div>
+            <div class="cat-filter">
+                @foreach (var cat in Enum.GetValues<Category>())
+                {
+                    var isActive = Model.ActiveCategories.Contains(cat);
+                    <label>
+                        <input type="checkbox" data-cat="@cat" @(isActive ? "checked" : "") onchange="updateCats('month')" />
+                        <span class="cat-dot dot-@cat"></span>
+                        @cat
+                    </label>
+                }
+            </div>
+        </div>
+
+        @if (ps.Total > 0)
+        {
+            <div>
+                <div class="section-label">Productivity</div>
+                <div class="summary-block">
+                    @foreach (var (label, count, cls) in new[] {
+                        ("Poor", ps.Poor, "prod-dot-Poor"),
+                        ("Fair", ps.Fair, "prod-dot-Fair"),
+                        ("Good", ps.Good, "prod-dot-Good")
+                    })
+                    {
+                        <div class="prod-bar-row">
+                            <span class="prod-bar-label">@label</span>
+                            <div class="prod-bar-track">
+                                <div class="prod-bar-fill @cls"
+                                     style="width:@((count * 100 / psMax))%"></div>
+                            </div>
+                            <span class="prod-bar-count">@count</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (rs.Total > 0)
+        {
+            <div>
+                <div class="section-label">Reasons</div>
+                <div class="summary-block">
+                    @foreach (var (label, count) in new[] {
+                        ("Unwell", rs.Unwell),
+                        ("Hospital", rs.Hospital),
+                        ("Household", rs.Household),
+                        ("Guests", rs.Guests),
+                        ("Other", rs.OtherReason)
+                    })
+                    {
+                        if (count > 0)
+                        {
+                            <div class="reason-bar-row">
+                                <span class="reason-bar-label">@label</span>
+                                <div class="reason-bar-track">
+                                    <div class="reason-bar-fill" style="width:@((count * 100 / rsMax))%"></div>
+                                </div>
+                                <span class="reason-bar-count">@count</span>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<div class="top-bar">
+    <div style="display:flex;align-items:center;gap:10px">
+        <a href="@Url.Action("Month", new { year = prevMonth.Year, month = prevMonth.Month, cats })"
+           class="cal-nav" style="text-decoration:none">&#8249;</a>
+        <h1>@Model.MonthName</h1>
+        <a href="@Url.Action("Month", new { year = nextMonth.Year, month = nextMonth.Month, cats })"
+           class="cal-nav" style="text-decoration:none">&#8250;</a>
+    </div>
+    <div class="view-tabs">
+        <a class="vtab" href="@Url.Action("Index", new { date = today.ToString("yyyy-MM-dd"), cats })">Day</a>
+        <a class="vtab" href="@Url.Action("Week", new { date = today.ToString("yyyy-MM-dd"), cats })">Week</a>
+        <a class="vtab active" href="@Url.Action("Month", new { year = Model.Year, month = Model.Month, cats })">Month</a>
+    </div>
+</div>
+
+<div class="content">
+
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-num">@Model.Days.Sum(d => d.Entries.Count)</div>
+            <div class="stat-lbl">Total entries</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-num">@Model.Days.Count(d => d.Entries.Any())</div>
+            <div class="stat-lbl">Active days</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-num" style="color:#27500A">@ps.Good</div>
+            <div class="stat-lbl">Good sessions</div>
+        </div>
+        @if (rs.Total > 0)
+        {
+            <div class="stat-card">
+                <div class="stat-num" style="color:#633806">@rs.Total</div>
+                <div class="stat-lbl">Reason entries</div>
+            </div>
+        }
+    </div>
+
+    <div class="month-header-row">
+        @foreach (var d in new[] { "Sun","Mon","Tue","Wed","Thu","Fri","Sat" })
+        {
+            <div class="month-header-cell">@d</div>
+        }
+    </div>
+
+    <div class="month-grid">
+        @foreach (var (date, otherMonth) in cells)
+        {
+            var isToday = date == today;
+            var dateStr = date.ToString("yyyy-MM-dd");
+            var dayEntries = entryLookup.TryGetValue(date, out var de) ? de : new();
+            <a href="@Url.Action("Index", new { date = dateStr, cats })"
+               class="month-cell @(otherMonth ? "other-month" : "") @(isToday ? "today-cell" : "")"
+               style="text-decoration:none;color:inherit">
+                <div class="month-cell-date" style="@(isToday ? "color:#0c447c;font-weight:700" : "")">
+                    @date.Day
+                </div>
+                @foreach (var entry in dayEntries.Take(3))
+                {
+                    var prodDot = entry.Productivity.HasValue
+                        ? $"<span style='width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:3px' class='prod-dot-{entry.Productivity}'></span>"
+                        : "";
+                    <span class="month-chip cat-@entry.Category">
+                        @Html.Raw(prodDot)@entry.Category@(!string.IsNullOrWhiteSpace(entry.Note) ? " · " + (entry.Note.Length > 12 ? entry.Note[..12] + "…" : entry.Note) : "")
+                    </span>
+                }
+                @if (dayEntries.Count > 3)
+                {
+                    <span style="font-size:10px;color:#888780">+@(dayEntries.Count - 3) more</span>
+                }
+            </a>
+        }
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    var SELECTED_DATE = '@today.ToString("yyyy-MM-dd")';
+    var CURRENT_VIEW = 'month';
+    var CATS = '@cats';
+    initCalendar({}, SELECTED_DATE);
+</script>
+}
